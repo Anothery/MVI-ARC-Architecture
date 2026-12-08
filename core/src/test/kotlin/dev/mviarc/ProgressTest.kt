@@ -12,17 +12,17 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProgressTest {
     private fun TestScope.processor(block: suspend () -> Unit) =
-        Processor<Int, Int, Unit>(
+        Processor<CounterState, Add, Nothing>(
                 backgroundScope,
-                0,
-                { state, action -> state + action },
+                CounterState(),
+                { state, action -> CounterState(state.count + action.amount) },
                 { _, action, effects ->
-                    if (action == 1) {
-                        effects.withProgress(1_000, 400, onErrorDismiss = 2, block)
+                    if (action.amount == 1) {
+                        effects.withProgress(1_000, 400, onErrorDismiss = Add(2), block)
                     }
                 },
             )
-            .also { it.dispatch(1) }
+            .also { it.dispatch(Add(1)) }
 
     @Test
     fun successfulProgressHonorsMinimumVisibility() = runTest {
@@ -47,7 +47,7 @@ class ProgressTest {
         assertEquals(Alert.Failure.NETWORK, alert.kind)
         processor.respond(alert)
         runCurrent()
-        assertEquals(3, processor.state.value.feature)
+        assertEquals(CounterState(3), processor.state.value.feature)
     }
 
     @Test
@@ -63,8 +63,8 @@ class ProgressTest {
         val processor = processor { throw kotlinx.coroutines.CancellationException() }
         runCurrent()
         assertNull(processor.state.value.alert)
-        processor.dispatch(3)
+        processor.dispatch(Add(3))
         runCurrent()
-        assertEquals(4, processor.state.value.feature)
+        assertEquals(CounterState(4), processor.state.value.feature)
     }
 }

@@ -26,10 +26,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.mviarc.Alert
+import dev.mviarc.MviAction
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <A : Any> AlertHost(alert: Alert<A>?, respond: (Alert<A>, A?) -> Unit) {
+fun <A : MviAction> AlertHost(alert: Alert<A>?, respond: (Alert<A>, A?) -> Unit) {
     if (alert == null) return
     val dismiss = { respond(alert, alert.onDismiss) }
     key(alert) {

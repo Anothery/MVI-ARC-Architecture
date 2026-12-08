@@ -8,10 +8,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.mviarc.MviAction
+import dev.mviarc.MviSingleEvent
+import dev.mviarc.MviState
 import dev.mviarc.Processor
 
 @Composable
-fun <S, A : Any, E> ProcessorScreen(
+fun <S : MviState, A : MviAction, E : MviSingleEvent> ProcessorScreen(
     processor: Processor<S, A, E>,
     onEvent: (E) -> Unit,
     content: @Composable (S, (A) -> Unit) -> Unit,

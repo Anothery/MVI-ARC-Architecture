@@ -3,7 +3,7 @@ package dev.mviarc
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 
-interface Effects<A, E> {
+interface Effects<A : MviAction, E : MviSingleEvent> {
     fun dispatch(action: A)
 
     fun show(alert: Alert<A>)

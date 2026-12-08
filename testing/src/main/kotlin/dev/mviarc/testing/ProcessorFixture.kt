@@ -1,6 +1,9 @@
 package dev.mviarc.testing
 
 import dev.mviarc.ActionHandler
+import dev.mviarc.MviAction
+import dev.mviarc.MviSingleEvent
+import dev.mviarc.MviState
 import dev.mviarc.Processor
 import dev.mviarc.Reducer
 import kotlinx.coroutines.CoroutineStart
@@ -9,7 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 
-class ProcessorFixture<S, A : Any, E>(
+class ProcessorFixture<S : MviState, A : MviAction, E : MviSingleEvent>(
     private val scope: TestScope,
     initial: S,
     reducer: Reducer<S, A>,

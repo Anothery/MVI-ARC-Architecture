@@ -3,7 +3,7 @@ package dev.mviarc
 import java.time.LocalDate
 import java.time.LocalTime
 
-sealed interface Alert<out A> {
+sealed interface Alert<out A : MviAction> {
     val onDismiss: A?
         get() = null
 
@@ -22,11 +22,14 @@ sealed interface Alert<out A> {
         LOGIC,
     }
 
-    class Error<A>(val kind: Failure = Failure.LOGIC, override val onDismiss: A? = null) : Alert<A>
+    class Error<A : MviAction>(
+        val kind: Failure = Failure.LOGIC,
+        override val onDismiss: A? = null,
+    ) : Alert<A>
 
-    data class Button<A>(val label: String, val action: A)
+    data class Button<A : MviAction>(val label: String, val action: A)
 
-    class Dialog<A>(
+    class Dialog<A : MviAction>(
         val title: String,
         val message: String? = null,
         val confirm: Button<A>? = null,
@@ -35,15 +38,15 @@ sealed interface Alert<out A> {
         override val onDismiss: A? = null,
     ) : Alert<A>
 
-    data class Option<A>(val label: String, val action: A)
+    data class Option<A : MviAction>(val label: String, val action: A)
 
-    class Choices<A>(
+    class Choices<A : MviAction>(
         val title: String,
         val options: List<Option<A>>,
         override val onDismiss: A? = null,
     ) : Alert<A>
 
-    class Date<A>(
+    class Date<A : MviAction>(
         val title: String,
         val initial: LocalDate,
         val range: ClosedRange<LocalDate>,
@@ -55,7 +58,7 @@ sealed interface Alert<out A> {
         }
     }
 
-    class Time<A>(
+    class Time<A : MviAction>(
         val title: String,
         val initial: LocalTime,
         val selected: (LocalTime) -> A,
@@ -63,7 +66,7 @@ sealed interface Alert<out A> {
         override val onDismiss: A? = null,
     ) : Alert<A>
 
-    class TimeRange<A>(
+    class TimeRange<A : MviAction>(
         val title: String,
         val start: LocalTime,
         val end: LocalTime,
@@ -72,7 +75,7 @@ sealed interface Alert<out A> {
         override val onDismiss: A? = null,
     ) : Alert<A>
 
-    class Duration<A>(
+    class Duration<A : MviAction>(
         val title: String,
         val minutes: IntRange,
         val initialMinutes: Int,

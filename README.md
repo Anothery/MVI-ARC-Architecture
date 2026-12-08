@@ -8,7 +8,7 @@ In this example, the screen shows 25 minutes. Confirming 45 in the picker reques
 
 ## Define the screen contract
 
-The feature declares its own types. `SettingsState` implements `MviState`, `SettingsAction` implements `MviAction`, and `SettingsEvent` implements `MviSingleEvent`. All three marker interfaces come from `dev.mviarc`.
+The feature declares its own types. `SettingsState` implements `MviState`, `SettingsAction` implements `MviAction`, and `SettingsEvent` implements `MviSingleEvent`. The processor, reducer and action handler enforce these bounds at compile time. Import the markers from `dev.mviarc`. When migrating a screen that used `Int` or `String` directly, wrap each value in a feature type that implements the appropriate marker and recompile the consumer.
 
 | Contract type | In the settings screen |
 | --- | --- |

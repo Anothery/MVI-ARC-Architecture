@@ -8,7 +8,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-suspend fun <A, E, T : Any> Effects<A, E>.withProgress(
+suspend fun <A : MviAction, E : MviSingleEvent, T : Any> Effects<A, E>.withProgress(
     timeoutMillis: Long = 10_000,
     minimumMillis: Long = 400,
     onErrorDismiss: A? = null,

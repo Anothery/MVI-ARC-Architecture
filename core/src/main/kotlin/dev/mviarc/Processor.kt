@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class Processor<S, A : Any, E>(
+class Processor<S : MviState, A : MviAction, E : MviSingleEvent>(
     scope: CoroutineScope,
     initial: S,
     private val reducer: Reducer<S, A>,
