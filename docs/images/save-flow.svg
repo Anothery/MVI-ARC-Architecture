@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="512" viewBox="0 0 800 512" role="img" aria-labelledby="title desc">
+  <title id="title">Saving a session length from 25 to 45 minutes</title>
+  <desc id="desc">The view dispatches Save(45). The processor runs the reducer, which keeps Ready(25), then passes the action and reduced state to the action handler. After writing the preference, the handler dispatches Loaded(45). The reducer publishes Ready(45) and the view renders it. The handler also emits a separate SAVED event for a toast.</desc>
+  <defs>
+    <style>
+      text { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill: #172c45 }
+      .role { font-size: 22px; font-weight: 650 }
+      .detail { font-size: 16px; fill: #465c72 }
+      .action { font: 600 18px ui-monospace,SFMono-Regular,Consolas,monospace; fill: #3449a2 }
+      .state { font: 600 18px ui-monospace,SFMono-Regular,Consolas,monospace; fill: #086653 }
+      .guide { fill: none; stroke: #d5dee9; stroke-width: 2; stroke-dasharray: 3 6 }
+      .line { fill: none; stroke-width: 2.6; stroke-linecap: round }
+    </style>
+    <marker id="blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5164be"/></marker>
+    <marker id="green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#20856b"/></marker>
+    <marker id="amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#946225"/></marker>
+  </defs>
+  <rect x="1" y="1" width="798" height="510" rx="18" fill="#f9fbfe" stroke="#ced8e5"/>
+  <g text-anchor="middle">
+    <g fill="#fff" stroke="#cbd6e4">
+      <rect x="24" y="22" width="180" height="67" rx="10"/>
+      <rect x="292" y="22" width="216" height="67" rx="10"/>
+      <rect x="583" y="22" width="193" height="67" rx="10"/>
+    </g>
+    <text x="114" y="52" class="role">View</text>
+    <text x="114" y="75" class="detail">Focus settings</text>
+    <text x="400" y="52" class="role">Processor</text>
+    <text x="400" y="75" class="detail">runs the Reducer</text>
+    <text x="680" y="52" class="role">ActionHandler</text>
+    <text x="680" y="75" class="detail">runs effects</text>
+
+    <path d="M114 90V435 M400 90V435 M680 90V435" class="guide"/>
+
+    <text x="256" y="126" class="action">Save(45)</text>
+    <path d="M114 139H394" class="line" stroke="#5164be" marker-end="url(#blue)"/>
+    <circle cx="114" cy="139" r="4" fill="#5164be"/>
+
+    <rect x="287" y="154" width="226" height="45" rx="8" fill="#e6f5ed" stroke="#aed8c4"/>
+    <text x="400" y="182" class="state">keep Ready(25)</text>
+
+    <text x="540" y="222" class="action">Save(45), Ready(25)</text>
+    <path d="M400 235H674" class="line" stroke="#5164be" marker-end="url(#blue)"/>
+    <circle cx="400" cy="235" r="4" fill="#5164be"/>
+
+    <rect x="582" y="252" width="195" height="41" rx="8" fill="#edf0fc" stroke="#cbd3f0"/>
+    <text x="680" y="277" font-size="17" font-weight="600">Write 45 to storage</text>
+
+    <text x="540" y="317" class="action">Loaded(45)</text>
+    <path d="M680 331H406" class="line" stroke="#5164be" marker-end="url(#blue)"/>
+    <circle cx="680" cy="331" r="4" fill="#5164be"/>
+
+    <rect x="271" y="346" width="258" height="45" rx="8" fill="#e6f5ed" stroke="#aed8c4"/>
+    <text x="400" y="374" class="state">publish Ready(45)</text>
+
+    <text x="255" y="411" class="state">Ready(45)</text>
+    <path d="M400 423H120" class="line" stroke="#20856b" marker-end="url(#green)"/>
+    <circle cx="400" cy="423" r="4" fill="#20856b"/>
+  </g>
+
+  <rect x="20" y="449" width="760" height="44" rx="9" fill="#fff4df"/>
+  <text x="41" y="477" font-size="17" font-weight="600" style="fill:#775017">View shows a toast</text>
+  <path d="M491 471H219" class="line" stroke="#946225" stroke-dasharray="3 6" marker-end="url(#amber)"/>
+  <text x="758" y="477" text-anchor="end" font-size="17" font-weight="600" style="fill:#775017">Handler emits the SAVED event</text>
+</svg>
