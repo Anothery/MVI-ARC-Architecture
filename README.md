@@ -8,27 +8,30 @@ In this example, the screen shows 25 minutes. Confirming 45 in the picker reques
 
 ## Define the screen contract
 
+The feature declares its own types. `SettingsState` implements `MviState`, `SettingsAction` implements `MviAction`, and `SettingsEvent` implements `MviSingleEvent`. All three marker interfaces come from `dev.mviarc`.
+
 | Contract type | In the settings screen |
 | --- | --- |
-| `Settings` | The UI renders a spinner, a retry button or the saved duration. Only `Ready` carries `minutes`. |
+| `SettingsState` | The UI renders a spinner, a retry button or the saved duration. Only `Ready` carries `minutes`. |
 | `SettingsAction` | The view sends `Edit`. The picker returns `Save(45)`. After writing the preference, the handler dispatches `Loaded(45)`. |
 | `SettingsEvent` | `SAVED` tells the active view to show a toast once. A recreated view gets the latest state without replaying the toast. |
 
-**Settings.kt**
+**SettingsContract.kt**
 
 ```kotlin
 internal const val DEFAULT_MINUTES = 25
 internal val sessionMinutes = 1..180
 
-internal sealed interface Settings {
-    data object Loading : Settings
-    data class Ready(val minutes: Int) : Settings
-    data object Unavailable : Settings
+internal sealed interface SettingsState : MviState {
+    data object Loading : SettingsState
+    data class Ready(val minutes: Int) : SettingsState
+    data object Unavailable : SettingsState
 }
 
-internal sealed interface SettingsAction {
+internal sealed interface SettingsAction : MviAction {
     data object Load : SettingsAction
     data class Edit(val title: String) : SettingsAction
+    data class ShowIdeas(val title: String) : SettingsAction
     data class Save(val minutes: Int) : SettingsAction
     data class Reset(
         val title: String,
@@ -41,7 +44,7 @@ internal sealed interface SettingsAction {
     data object LoadFailed : SettingsAction
 }
 
-internal enum class SettingsEvent { SAVED }
+internal enum class SettingsEvent : MviSingleEvent { SAVED }
 ```
 
 ## Reduce the action
@@ -51,20 +54,42 @@ internal enum class SettingsEvent { SAVED }
 **SettingsReducer.kt**
 
 ```kotlin
-internal object SettingsReducer : Reducer<Settings, SettingsAction> {
-    override fun reduce(state: Settings, action: SettingsAction): Settings =
+internal object SettingsReducer : Reducer<SettingsState, SettingsAction> {
+    override fun reduce(state: SettingsState, action: SettingsAction): SettingsState =
         when (action) {
-            SettingsAction.Load -> Settings.Loading
-            is SettingsAction.Loaded -> Settings.Ready(action.minutes)
-            SettingsAction.LoadFailed -> Settings.Unavailable
-            is SettingsAction.Edit, is SettingsAction.Reset, is SettingsAction.Save -> state
+            SettingsAction.Load -> SettingsState.Loading
+            is SettingsAction.Loaded -> SettingsState.Ready(action.minutes)
+            SettingsAction.LoadFailed -> SettingsState.Unavailable
+            is SettingsAction.Edit, is SettingsAction.ShowIdeas,
+            is SettingsAction.Reset, is SettingsAction.Save -> state
         }
 }
 ```
 
 ## Handle effects
 
-The handler receives `SessionPreferences` through its constructor. The picker and the reset dialog both return a `Save` action, so both go through the same write. If the write fails, `withProgress` shows an error and the handler skips the success action and toast.
+### Inject a demo interactor
+
+Tap **Session ideas** on a 25-minute session. The handler passes `state.minutes` to the interactor and displays each returned string on a separate line in an `Alert.Dialog`.
+
+**SessionIdeasInteractor.kt**
+
+```kotlin
+internal fun interface SessionIdeasInteractor {
+    fun ideasFor(minutes: Int): List<String>
+}
+
+internal object DemoSessionIdeasInteractor : SessionIdeasInteractor {
+    override fun ideasFor(minutes: Int): List<String> =
+        listOf("$minutes-minute writing sprint", "Review notes from the last session")
+}
+```
+
+The sample constructs `SettingsActionHandler(preferences, DemoSessionIdeasInteractor)`. A handler test can supply its own `SessionIdeasInteractor` to check which duration was requested and which lines appear in the dialog. [Sample wiring](sample/src/main/kotlin/dev/mviarc/sample/SettingsViewModel.kt) · [Handler tests](sample/src/test/kotlin/dev/mviarc/sample/SettingsTest.kt)
+
+### Handle screen actions
+
+The picker and the reset dialog both return a `Save` action, so both go through the same write. If the write fails, `withProgress` shows an error and the handler skips the success action and toast.
 
 **SettingsActionHandler.kt**
 
@@ -74,11 +99,13 @@ internal interface SessionPreferences {
     suspend fun saveMinutes(minutes: Int)
 }
 
-internal class SettingsActionHandler(private val preferences: SessionPreferences) :
-    ActionHandler<Settings, SettingsAction, SettingsEvent> {
+internal class SettingsActionHandler(
+    private val preferences: SessionPreferences,
+    private val ideas: SessionIdeasInteractor,
+) : ActionHandler<SettingsState, SettingsAction, SettingsEvent> {
 
     override suspend fun handle(
-        state: Settings,
+        state: SettingsState,
         action: SettingsAction,
         effects: Effects<SettingsAction, SettingsEvent>,
     ) {
@@ -95,7 +122,7 @@ internal class SettingsActionHandler(private val preferences: SessionPreferences
                 effects.dispatch(SettingsAction.Loaded(minutes))
             }
 
-            is SettingsAction.Edit -> if (state is Settings.Ready) {
+            is SettingsAction.Edit -> if (state is SettingsState.Ready) {
                 effects.show(Alert.Duration(
                     title = action.title,
                     minutes = sessionMinutes,
@@ -104,7 +131,12 @@ internal class SettingsActionHandler(private val preferences: SessionPreferences
                 ))
             }
 
-            is SettingsAction.Reset -> if (state is Settings.Ready) {
+            is SettingsAction.ShowIdeas -> if (state is SettingsState.Ready) {
+                val lines = ideas.ideasFor(state.minutes)
+                effects.show(Alert.Dialog(title = action.title, message = lines.joinToString("\n")))
+            }
+
+            is SettingsAction.Reset -> if (state is SettingsState.Ready) {
                 effects.show(Alert.Dialog(
                     title = action.title,
                     message = action.message,
@@ -113,7 +145,7 @@ internal class SettingsActionHandler(private val preferences: SessionPreferences
                 ))
             }
 
-            is SettingsAction.Save -> if (state is Settings.Ready && action.minutes in sessionMinutes) {
+            is SettingsAction.Save -> if (state is SettingsState.Ready && action.minutes in sessionMinutes) {
                 effects.withProgress { preferences.saveMinutes(action.minutes) } ?: return
                 effects.dispatch(SettingsAction.Loaded(action.minutes))
                 effects.emit(SettingsEvent.SAVED)
@@ -134,7 +166,7 @@ The screen takes a ready-to-use processor. Here `injectMviProcessor()` is an app
 ```kotlin
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-internal typealias SettingsProcessor = Processor<Settings, SettingsAction, SettingsEvent>
+internal typealias SettingsProcessor = Processor<SettingsState, SettingsAction, SettingsEvent>
 
 @Composable
 internal fun injectMviProcessor(): SettingsProcessor =
@@ -160,19 +192,22 @@ internal fun SettingsScreen(processor: SettingsProcessor = injectMviProcessor())
 }
 
 @Composable
-private fun SettingsContent(state: Settings, dispatch: (SettingsAction) -> Unit) {
+private fun SettingsContent(state: SettingsState, dispatch: (SettingsAction) -> Unit) {
     Column(Modifier.safeDrawingPadding().padding(16.dp)) {
         when (state) {
-            Settings.Loading -> CircularProgressIndicator()
-            Settings.Unavailable -> Button(onClick = { dispatch(SettingsAction.Load) }) {
+            SettingsState.Loading -> CircularProgressIndicator()
+            SettingsState.Unavailable -> Button(onClick = { dispatch(SettingsAction.Load) }) {
                 Text("Try again")
             }
-            is Settings.Ready -> {
+            is SettingsState.Ready -> {
                 Text("Session length: ${state.minutes} min")
                 Button(onClick = { dispatch(SettingsAction.Edit("Session length")) }) {
                     Text("Edit length")
                 }
-                val reset = SettingsAction.Reset(
+                TextButton(onClick = { dispatch(SettingsAction.ShowIdeas("Session ideas")) }) {
+                Text("Session ideas")
+            }
+            val reset = SettingsAction.Reset(
                     title = "Reset session length?",
                     message = "Use $DEFAULT_MINUTES minutes?",
                     confirm = "Reset",

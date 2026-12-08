@@ -12,9 +12,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     internal val processor =
         Processor(
                 scope = viewModelScope,
-                initial = Settings.Loading,
+                initial = SettingsState.Loading,
                 reducer = SettingsReducer,
-                handler = SettingsActionHandler(LocalSessionPreferences(application)),
+                handler =
+                    SettingsActionHandler(
+                        preferences = LocalSessionPreferences(application),
+                        ideas = DemoSessionIdeasInteractor,
+                    ),
             )
             .apply { start(SettingsAction.Load) }
 }

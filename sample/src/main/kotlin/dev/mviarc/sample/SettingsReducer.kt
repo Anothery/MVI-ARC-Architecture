@@ -2,13 +2,14 @@ package dev.mviarc.sample
 
 import dev.mviarc.Reducer
 
-internal object SettingsReducer : Reducer<Settings, SettingsAction> {
-    override fun reduce(state: Settings, action: SettingsAction): Settings =
+internal object SettingsReducer : Reducer<SettingsState, SettingsAction> {
+    override fun reduce(state: SettingsState, action: SettingsAction): SettingsState =
         when (action) {
-            SettingsAction.Load -> Settings.Loading
-            SettingsAction.LoadFailed -> Settings.Unavailable
-            is SettingsAction.Loaded -> Settings.Ready(action.minutes)
+            SettingsAction.Load -> SettingsState.Loading
+            SettingsAction.LoadFailed -> SettingsState.Unavailable
+            is SettingsAction.Loaded -> SettingsState.Ready(action.minutes)
             is SettingsAction.Edit,
+            is SettingsAction.ShowIdeas,
             is SettingsAction.Reset,
             is SettingsAction.Save -> state
         }

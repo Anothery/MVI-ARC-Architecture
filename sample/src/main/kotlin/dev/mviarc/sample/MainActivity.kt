@@ -53,20 +53,21 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SettingsPane(state: Settings, dispatch: (SettingsAction) -> Unit) {
+private fun SettingsPane(state: SettingsState, dispatch: (SettingsAction) -> Unit) {
     Column(
         modifier = Modifier.safeDrawingPadding().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
         when (state) {
-            Settings.Loading -> CircularProgressIndicator()
-            Settings.Unavailable -> {
+            SettingsState.Loading -> CircularProgressIndicator()
+            SettingsState.Unavailable -> {
                 Text(stringResource(R.string.could_not_load))
                 Button({ dispatch(SettingsAction.Load) }) { Text(stringResource(R.string.retry)) }
             }
-            is Settings.Ready -> {
+            is SettingsState.Ready -> {
                 val edit = SettingsAction.Edit(stringResource(R.string.session_length))
+                val ideasTitle = stringResource(R.string.session_ideas)
                 val reset =
                     SettingsAction.Reset(
                         title = stringResource(R.string.reset_title),
@@ -99,6 +100,9 @@ private fun SettingsPane(state: Settings, dispatch: (SettingsAction) -> Unit) {
                     ) {
                         Text(reset.confirm)
                     }
+                }
+                TextButton(onClick = { dispatch(SettingsAction.ShowIdeas(ideasTitle)) }) {
+                    Text(ideasTitle)
                 }
             }
         }

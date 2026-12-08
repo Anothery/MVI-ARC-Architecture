@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">Focus settings</string>
     <string name="session_length">Session length</string>
+    <string name="session_ideas">Session ideas</string>
     <string name="reset_title">Reset session length?</string>
     <plurals name="reset_message">
         <item quantity="one">New sessions will last %d minute.</item>

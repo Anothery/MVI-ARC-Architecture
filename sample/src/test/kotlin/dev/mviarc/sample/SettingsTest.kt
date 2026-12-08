@@ -12,6 +12,8 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsTest {
+    private val unusedIdeas = SessionIdeasInteractor { error("Unexpected request for ideas") }
+
     private class MemoryPreferences(var minutes: Int = 40) : SessionPreferences {
         var unavailable = false
 
@@ -27,13 +29,54 @@ class SettingsTest {
     }
 
     @Test
+    fun sessionIdeasUsesTheSavedDurationAndDisplaysTheInteractorResult() = runTest {
+        val requestedMinutes = mutableListOf<Int>()
+        val interactor = SessionIdeasInteractor { minutes ->
+            requestedMinutes += minutes
+            listOf("First idea", "Second idea")
+        }
+        val saved = SettingsState.Ready(45)
+        val handler = SettingsActionHandler(MemoryPreferences(), interactor)
+        val screen = ProcessorFixture(this, saved, SettingsReducer, handler)
+
+        screen.dispatch(SettingsAction.ShowIdeas("Session ideas"))
+
+        val dialog = screen.state.alert as Alert.Dialog
+        assertEquals(listOf(45), requestedMinutes)
+        assertEquals("Session ideas", dialog.title)
+        assertEquals("First idea\nSecond idea", dialog.message)
+        screen.processor.respond(dialog)
+        runCurrent()
+        assertNull(screen.state.alert)
+        assertEquals(saved, screen.state.feature)
+        assertTrue(screen.events.isEmpty())
+    }
+
+    @Test
+    fun sessionIdeasAreUnavailableUntilSettingsAreReady() = runTest {
+        val effects = RecordingEffects<SettingsAction, SettingsEvent>(backgroundScope)
+        val handler = SettingsActionHandler(MemoryPreferences(), unusedIdeas)
+        val action = SettingsAction.ShowIdeas("Session ideas")
+
+        handler.handle(SettingsState.Loading, action, effects)
+        handler.handle(SettingsState.Unavailable, action, effects)
+
+        assertTrue(effects.shown.isEmpty())
+    }
+
+    @Test
     fun resetRequiresConfirmationAndPersistsTheSelectedValue() = runTest {
         val store = MemoryPreferences()
         val screen =
-            ProcessorFixture(this, Settings.Loading, SettingsReducer, SettingsActionHandler(store))
+            ProcessorFixture(
+                this,
+                SettingsState.Loading,
+                SettingsReducer,
+                SettingsActionHandler(store, unusedIdeas),
+            )
         val reset = SettingsAction.Reset("Reset?", "Use default", "Reset", "Cancel")
         screen.dispatch(SettingsAction.Load)
-        assertEquals(Settings.Ready(40), screen.state.feature)
+        assertEquals(SettingsState.Ready(40), screen.state.feature)
         screen.dispatch(reset)
         val first = screen.state.alert as Alert.Dialog
         screen.processor.respond(first)
@@ -48,7 +91,7 @@ class SettingsTest {
         assertTrue(screen.state.alert is Alert.Progress)
         advanceTimeBy(400)
         runCurrent()
-        assertEquals(Settings.Ready(DEFAULT_MINUTES), screen.state.feature)
+        assertEquals(SettingsState.Ready(DEFAULT_MINUTES), screen.state.feature)
         assertEquals(DEFAULT_MINUTES, store.minutes)
         assertEquals(listOf(SettingsEvent.SAVED), screen.events)
         assertNull(screen.state.alert)
@@ -57,12 +100,12 @@ class SettingsTest {
     @Test
     fun durationPickerUsesCurrentStateAndAcceptsBothLimits() = runTest {
         val effects = RecordingEffects<SettingsAction, SettingsEvent>(backgroundScope)
-        val handler = SettingsActionHandler(MemoryPreferences())
-        handler.handle(Settings.Ready(40), SettingsAction.Edit("Length"), effects)
+        val handler = SettingsActionHandler(MemoryPreferences(), unusedIdeas)
+        handler.handle(SettingsState.Ready(40), SettingsAction.Edit("Length"), effects)
         val picker = effects.shown.single() as Alert.Duration
         assertEquals(40, picker.initialMinutes)
         for (minutes in listOf(sessionMinutes.first, sessionMinutes.last)) {
-            handler.handle(Settings.Ready(40), picker.selected(minutes), effects)
+            handler.handle(SettingsState.Ready(40), picker.selected(minutes), effects)
             assertEquals(SettingsAction.Loaded(minutes), effects.actions.last())
         }
     }
@@ -71,11 +114,11 @@ class SettingsTest {
     fun actionsBeforeLoadAndOutOfRangeValuesAreIgnored() = runTest {
         val store = MemoryPreferences()
         val effects = RecordingEffects<SettingsAction, SettingsEvent>(backgroundScope)
-        val handler = SettingsActionHandler(store)
-        handler.handle(Settings.Loading, SettingsAction.Edit("Length"), effects)
-        handler.handle(Settings.Loading, SettingsAction.Save(12), effects)
+        val handler = SettingsActionHandler(store, unusedIdeas)
+        handler.handle(SettingsState.Loading, SettingsAction.Edit("Length"), effects)
+        handler.handle(SettingsState.Loading, SettingsAction.Save(12), effects)
         for (minutes in listOf(0, 181)) {
-            handler.handle(Settings.Ready(40), SettingsAction.Save(minutes), effects)
+            handler.handle(SettingsState.Ready(40), SettingsAction.Save(minutes), effects)
         }
         assertEquals(40, store.minutes)
         assertTrue(effects.shown.isEmpty())
@@ -87,12 +130,17 @@ class SettingsTest {
     fun failedLoadCanBeRetried() = runTest {
         val store = MemoryPreferences().apply { unavailable = true }
         val screen =
-            ProcessorFixture(this, Settings.Loading, SettingsReducer, SettingsActionHandler(store))
+            ProcessorFixture(
+                this,
+                SettingsState.Loading,
+                SettingsReducer,
+                SettingsActionHandler(store, unusedIdeas),
+            )
         screen.dispatch(SettingsAction.Load)
-        assertEquals(Settings.Unavailable, screen.state.feature)
+        assertEquals(SettingsState.Unavailable, screen.state.feature)
         store.unavailable = false
         screen.dispatch(SettingsAction.Load)
-        assertEquals(Settings.Ready(40), screen.state.feature)
+        assertEquals(SettingsState.Ready(40), screen.state.feature)
     }
 
     @Test
@@ -101,14 +149,14 @@ class SettingsTest {
         val screen =
             ProcessorFixture(
                 this,
-                Settings.Ready(40),
+                SettingsState.Ready(40),
                 SettingsReducer,
-                SettingsActionHandler(store),
+                SettingsActionHandler(store, unusedIdeas),
             )
         screen.dispatch(SettingsAction.Save(15))
         advanceTimeBy(400)
         runCurrent()
-        assertEquals(Settings.Ready(40), screen.state.feature)
+        assertEquals(SettingsState.Ready(40), screen.state.feature)
         assertEquals(Alert.Failure.LOGIC, (screen.state.alert as Alert.Error).kind)
         assertTrue(screen.events.isEmpty())
     }
