@@ -1,207 +1,222 @@
 # MVI ARC Architecture
 
-**ARC** stands for **ActionHandler, Reducer, Contract**. A screen defines its state, actions and one-off events in a Kotlin contract. The reducer computes the next state. The action handler runs effects. A processor connects both to the view.
+**ARC** stands for **ActionHandler, Reducer, Contract**. A screen’s Kotlin contract defines its **state**, the **actions** it accepts and the one-off **events** it emits. For every action, the processor runs the reducer, publishes the resulting state, and passes that state and the same action to the action handler. The handler can read or write data, show an alert, or dispatch another action.
 
-## A settings screen built with ARC
+![Saving a session length. Save(45) keeps Ready(25) until the write succeeds. Loaded(45) then updates the view, and a separate SAVED event triggers a toast.](docs/images/save-flow.svg)
 
-Tap **Edit length**, enter **45**, then tap **OK**. The sample saves the preference, updates the session length and shows a toast.
+In this example, the screen shows 25 minutes. Confirming 45 in the picker requests a write. The displayed value changes when the write succeeds.
 
-<p>
-  <img src="docs/images/focus-settings.png" width="355" alt="Focus settings showing a 25-minute session and the Edit length button">
-  <img src="docs/images/session-length.png" width="355" alt="The session length dialog with 45 entered and Cancel and OK buttons">
-</p>
+## Define the screen contract
 
-### From a tap to a new state
-
-![A save action travels from the view through the processor and reducer to the action handler. A successful write dispatches Loaded(45), which updates the screen. The SAVED event triggers a toast.](docs/images/save-flow.svg)
-
-The reducer keeps `Ready(25)` while the write is in progress. When the action handler dispatches `Loaded(45)`, the reducer publishes `Ready(45)` to the view. The toast uses the event stream, which has no replay. [Reducer](sample/src/main/kotlin/dev/mviarc/sample/SettingsReducer.kt) · [Action handler](sample/src/main/kotlin/dev/mviarc/sample/SettingsActionHandler.kt) · [Compose screen](sample/src/main/kotlin/dev/mviarc/sample/MainActivity.kt)
-
-Actions are reduced in dispatch order. Handlers run one at a time and receive the state produced by their action. The processor can reduce the next action while a handler is suspended.
-
-## Use it in an Android project
-
-From your app's root directory, clone the library next to it.
-
-```sh
-git clone https://github.com/Anothery/MVI-ARC-Architecture.git ../mvi-arc-architecture
-```
-
-Add the checkout to your app's `settings.gradle.kts`.
-
-```kotlin
-includeBuild("../mvi-arc-architecture")
-```
-
-Choose the modules in your app's `build.gradle.kts`. The Compose module includes the core API.
-
-```kotlin
-dependencies {
-    implementation("dev.mviarc:compose")
-    testImplementation("dev.mviarc:testing")
-}
-```
-
-| Module | Use |
+| Contract type | In the settings screen |
 | --- | --- |
-| [core](core/src/main/kotlin/dev/mviarc) | Processor, reducer, action handler, alerts and coroutine effects. Use `implementation("dev.mviarc:core")` for a JVM or custom UI. |
-| [compose](compose/src/main/kotlin/dev/mviarc/compose) | Android screen binding, lifecycle-aware collection and Material dialogs. |
-| [testing](testing/src/main/kotlin/dev/mviarc/testing) | Record handler output or exercise a real processor with a coroutine test scheduler. |
-| [sample](sample) | Android app with a settings screen and local persistence. |
+| `Settings` | The UI renders a spinner, a retry button or the saved duration. Only `Ready` carries `minutes`. |
+| `SettingsAction` | The view sends `Edit`. The picker returns `Save(45)`. After writing the preference, the handler dispatches `Loaded(45)`. |
+| `SettingsEvent` | `SAVED` tells the active view to show a toast once. A recreated view gets the latest state without replaying the toast. |
 
-## Build a counter screen
-
-**Add one** updates the count. **Reset** asks for confirmation. Confirming resets the count to zero and shows a toast. Put the following declarations in `MainActivity.kt` in a Compose app with Material 3 and AndroidX Activity and ViewModel. [Sample Gradle dependencies](sample/build.gradle.kts)
-
-<img src="docs/images/counter.png" width="220" alt="The running counter showing a count of one with Add one and Reset buttons">
-
-<details>
-<summary>Imports for MainActivity.kt</summary>
+**Settings.kt**
 
 ```kotlin
-import android.os.Bundle
-import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import dev.mviarc.ActionHandler
-import dev.mviarc.Alert
-import dev.mviarc.Processor
-import dev.mviarc.Reducer
-import dev.mviarc.compose.ProcessorScreen
-```
+internal const val DEFAULT_MINUTES = 25
+internal val sessionMinutes = 1..180
 
-</details>
-
-### Contract
-
-```kotlin
-data class CounterState(val count: Int = 0)
-
-enum class CounterAction { AddOne, RequestReset, ConfirmReset }
-enum class CounterEvent { ResetDone }
-```
-
-### Reducer and action handler
-
-```kotlin
-val counterReducer = Reducer<CounterState, CounterAction> { state, action ->
-    when (action) {
-        CounterAction.AddOne -> state.copy(count = state.count + 1)
-        CounterAction.RequestReset -> state
-        CounterAction.ConfirmReset -> CounterState()
-    }
+internal sealed interface Settings {
+    data object Loading : Settings
+    data class Ready(val minutes: Int) : Settings
+    data object Unavailable : Settings
 }
 
-val counterHandler = ActionHandler<CounterState, CounterAction, CounterEvent> { _, action, effects ->
-    when (action) {
-        CounterAction.AddOne -> Unit
-        CounterAction.RequestReset -> effects.show(
-            Alert.Dialog(
-                title = "Reset the count?",
-                confirm = Alert.Button("Reset", CounterAction.ConfirmReset),
-                cancelLabel = "Cancel",
-            )
-        )
-        CounterAction.ConfirmReset -> effects.emit(CounterEvent.ResetDone)
-    }
+internal sealed interface SettingsAction {
+    data object Load : SettingsAction
+    data class Edit(val title: String) : SettingsAction
+    data class Save(val minutes: Int) : SettingsAction
+    data class Reset(
+        val title: String,
+        val message: String,
+        val confirm: String,
+        val cancel: String,
+    ) : SettingsAction
+
+    data class Loaded(val minutes: Int) : SettingsAction
+    data object LoadFailed : SettingsAction
+}
+
+internal enum class SettingsEvent { SAVED }
+```
+
+## Reduce the action
+
+`Save(45)` leaves the current state in place. The same `Loaded(minutes)` action supplies the initial value after a read and the new value after a successful write.
+
+**SettingsReducer.kt**
+
+```kotlin
+internal object SettingsReducer : Reducer<Settings, SettingsAction> {
+    override fun reduce(state: Settings, action: SettingsAction): Settings =
+        when (action) {
+            SettingsAction.Load -> Settings.Loading
+            is SettingsAction.Loaded -> Settings.Ready(action.minutes)
+            SettingsAction.LoadFailed -> Settings.Unavailable
+            is SettingsAction.Edit, is SettingsAction.Reset, is SettingsAction.Save -> state
+        }
 }
 ```
 
-### ViewModel and Compose UI
+## Handle effects
 
-`ProcessorScreen` renders the state, hosts the confirmation dialog and delivers events while the screen is started. Dismissing the dialog leaves the count unchanged. The host accepts a response once and ignores taps from a dialog that has been replaced.
+The handler receives `SessionPreferences` through its constructor. The picker and the reset dialog both return a `Save` action, so both go through the same write. If the write fails, `withProgress` shows an error and the handler skips the success action and toast.
+
+**SettingsActionHandler.kt**
 
 ```kotlin
-class CounterViewModel : ViewModel() {
-    val processor = Processor(viewModelScope, CounterState(), counterReducer, counterHandler)
+internal interface SessionPreferences {
+    suspend fun readMinutes(): Int
+    suspend fun saveMinutes(minutes: Int)
 }
 
-class MainActivity : ComponentActivity() {
-    private val model by viewModels<CounterViewModel>()
+internal class SettingsActionHandler(private val preferences: SessionPreferences) :
+    ActionHandler<Settings, SettingsAction, SettingsEvent> {
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            MaterialTheme {
-                ProcessorScreen(model.processor, onEvent = { event ->
-                    when (event) {
-                        CounterEvent.ResetDone ->
-                            Toast.makeText(this, "Count reset", Toast.LENGTH_SHORT).show()
-                    }
-                }) { state, dispatch ->
-                    Column(Modifier.safeDrawingPadding().padding(24.dp)) {
-                        Text("Count: ${state.count}", style = MaterialTheme.typography.headlineMedium)
-                        Button(onClick = { dispatch(CounterAction.AddOne) }) { Text("Add one") }
-                        TextButton(
-                            onClick = { dispatch(CounterAction.RequestReset) },
-                            enabled = state.count != 0,
-                        ) { Text("Reset") }
-                    }
+    override suspend fun handle(
+        state: Settings,
+        action: SettingsAction,
+        effects: Effects<SettingsAction, SettingsEvent>,
+    ) {
+        when (action) {
+            SettingsAction.Load -> {
+                val minutes = try {
+                    preferences.readMinutes()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    effects.dispatch(SettingsAction.LoadFailed)
+                    return
                 }
+                effects.dispatch(SettingsAction.Loaded(minutes))
+            }
+
+            is SettingsAction.Edit -> if (state is Settings.Ready) {
+                effects.show(Alert.Duration(
+                    title = action.title,
+                    minutes = sessionMinutes,
+                    initialMinutes = state.minutes,
+                    selected = SettingsAction::Save,
+                ))
+            }
+
+            is SettingsAction.Reset -> if (state is Settings.Ready) {
+                effects.show(Alert.Dialog(
+                    title = action.title,
+                    message = action.message,
+                    confirm = Alert.Button(action.confirm, SettingsAction.Save(DEFAULT_MINUTES)),
+                    cancelLabel = action.cancel,
+                ))
+            }
+
+            is SettingsAction.Save -> if (state is Settings.Ready && action.minutes in sessionMinutes) {
+                effects.withProgress { preferences.saveMinutes(action.minutes) } ?: return
+                effects.dispatch(SettingsAction.Loaded(action.minutes))
+                effects.emit(SettingsEvent.SAVED)
+            }
+
+            is SettingsAction.Loaded, SettingsAction.LoadFailed -> Unit
+        }
+    }
+}
+```
+
+## Connect the processor to Compose
+
+The screen takes a ready-to-use processor. Here `injectMviProcessor()` is an app-local function. It obtains the processor from the screen's ViewModel, so recomposition and rotation reuse the same instance. The owner supplies `viewModelScope`, the initial `Loading` state, the reducer and the handler, then calls `start(SettingsAction.Load)` once. [Processor wiring in the sample](sample/src/main/kotlin/dev/mviarc/sample/SettingsViewModel.kt)
+
+**SettingsProcessor.kt**
+
+```kotlin
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+internal typealias SettingsProcessor = Processor<Settings, SettingsAction, SettingsEvent>
+
+@Composable
+internal fun injectMviProcessor(): SettingsProcessor =
+    viewModel<SettingsViewModel>().processor
+```
+
+**SettingsScreen.kt**
+
+```kotlin
+@Composable
+internal fun SettingsScreen(processor: SettingsProcessor = injectMviProcessor()) {
+    val context = LocalContext.current
+    ProcessorScreen(
+        processor = processor,
+        onEvent = { event ->
+            when (event) {
+                SettingsEvent.SAVED ->
+                    Toast.makeText(context, "Session length saved", Toast.LENGTH_SHORT).show()
+            }
+        },
+        content = { state, dispatch -> SettingsContent(state, dispatch) },
+    )
+}
+
+@Composable
+private fun SettingsContent(state: Settings, dispatch: (SettingsAction) -> Unit) {
+    Column(Modifier.safeDrawingPadding().padding(16.dp)) {
+        when (state) {
+            Settings.Loading -> CircularProgressIndicator()
+            Settings.Unavailable -> Button(onClick = { dispatch(SettingsAction.Load) }) {
+                Text("Try again")
+            }
+            is Settings.Ready -> {
+                Text("Session length: ${state.minutes} min")
+                Button(onClick = { dispatch(SettingsAction.Edit("Session length")) }) {
+                    Text("Edit length")
+                }
+                val reset = SettingsAction.Reset(
+                    title = "Reset session length?",
+                    message = "Use $DEFAULT_MINUTES minutes?",
+                    confirm = "Reset",
+                    cancel = "Cancel",
+                )
+                TextButton(
+                    enabled = state.minutes != DEFAULT_MINUTES,
+                    onClick = { dispatch(reset) },
+                ) { Text("Reset") }
             }
         }
     }
 }
 ```
 
-### Test the screen logic
+`ProcessorScreen` hosts the current alert and collects events while the view is started. The sample includes localized UI labels and tests for loading, saving, retrying and cancelling a reset. [Compose UI](sample/src/main/kotlin/dev/mviarc/sample/MainActivity.kt) · [Feature tests](sample/src/test/kotlin/dev/mviarc/sample/SettingsTest.kt)
+
+## Use ARC in your app
+
+Clone the library next to your app and add it to the app's `settings.gradle.kts`.
+
+```sh
+git clone https://github.com/Anothery/MVI-ARC-Architecture.git ../mvi-arc-architecture
+```
 
 ```kotlin
-import dev.mviarc.testing.ProcessorFixture
-import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Test
+includeBuild("../mvi-arc-architecture")
+```
 
-class CounterTest {
-    @Test fun addingOneUpdatesTheCount() = runTest {
-        val screen = ProcessorFixture(this, CounterState(), counterReducer, counterHandler)
+For the screen above, add the following to a Material 3 Compose app. The AndroidX dependency supplies `viewModel()` for the app-local injection function.
 
-        screen.dispatch(CounterAction.AddOne)
-
-        assertEquals(CounterState(count = 1), screen.state.feature)
-    }
+```kotlin
+dependencies {
+    implementation("dev.mviarc:compose")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
+    testImplementation("dev.mviarc:testing")
 }
 ```
 
-For isolated handler tests, `RecordingEffects` captures dispatched actions, events and alerts.
-
-## Loading, saving and alerts
-
-The [settings sample](sample) adds persistent storage. Its ViewModel calls `processor.start(SettingsAction.Load)` once per processor. On a successful save, the handler dispatches the stored value and emits a one-off event.
-
-```kotlin
-effects.withProgress { preferences.saveMinutes(action.minutes) } ?: return
-effects.dispatch(SettingsAction.Loaded(action.minutes))
-effects.emit(SettingsEvent.SAVED)
-```
-
-`withProgress` shows progress for at least 400 ms and times out after 10 seconds by default. The Compose host also supports messages, confirmations, choices, errors, and date, time, time-range and duration pickers. [Alert types](core/src/main/kotlin/dev/mviarc/Alert.kt) · [Settings tests](sample/src/test/kotlin/dev/mviarc/sample/SettingsTest.kt)
-
-A ViewModel keeps the processor across configuration changes. Cancelling its scope stops the processor and its Flow subscriptions. In a Fragment or bottom sheet, host `ProcessorScreen` in a `ComposeView` with `DisposeOnViewTreeLifecycleDestroyed`. A custom View can collect `processor.state` and `processor.events` inside `repeatOnLifecycle`.
-
-## Run the sample
-
-Use JDK 17 and Android SDK 36. The Android modules support API 26 and above. Run these commands from the library checkout.
+Use `dev.mviarc:core` on its own for a Kotlin/JVM or custom UI. The Compose module includes core. To run the [Android sample](sample), use JDK 17, Android SDK 36 and a device on API 26 or later.
 
 ```sh
 ./gradlew :core:test :testing:test :sample:testDebugUnitTest --continue
 ./gradlew :sample:installDebug
 ```
 
-Open **Focus settings** on the device. On Windows, use `gradlew.bat`.
-
-## License
-
-[MIT](LICENSE)
+[MIT License](LICENSE)
