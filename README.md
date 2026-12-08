@@ -51,15 +51,20 @@ internal enum class SettingsEvent : MviSingleEvent { SAVED }
 
 `Save(45)` leaves the current state in place. The same `Loaded(minutes)` action supplies the initial value after a read and the new value after a successful write.
 
+Use `reduceOnlyIf` for transitions that belong to one phase. Here a load failure moves `Loading` to `Unavailable`. A failure received after the screen is already `Ready` leaves that state intact.
+
 **SettingsReducer.kt**
 
 ```kotlin
+import dev.mviarc.reduceOnlyIf
+
 internal object SettingsReducer : Reducer<SettingsState, SettingsAction> {
     override fun reduce(state: SettingsState, action: SettingsAction): SettingsState =
         when (action) {
             SettingsAction.Load -> SettingsState.Loading
             is SettingsAction.Loaded -> SettingsState.Ready(action.minutes)
-            SettingsAction.LoadFailed -> SettingsState.Unavailable
+            SettingsAction.LoadFailed ->
+                reduceOnlyIf(state, SettingsState.Loading::class) { SettingsState.Unavailable }
             is SettingsAction.Edit, is SettingsAction.ShowIdeas,
             is SettingsAction.Reset, is SettingsAction.Save -> state
         }
@@ -91,9 +96,13 @@ The sample constructs `SettingsActionHandler(preferences, DemoSessionIdeasIntera
 
 The picker and the reset dialog both return a `Save` action, so both go through the same write. If the write fails, `withProgress` shows an error and the handler skips the success action and toast.
 
+`handleOnlyIf(state, SettingsState.Ready::class)` runs its suspend block only in `Ready` and passes the typed state to the block. A `ShowIdeas` action received during loading skips the interactor call.
+
 **SettingsActionHandler.kt**
 
 ```kotlin
+import dev.mviarc.handleOnlyIf
+
 internal interface SessionPreferences {
     suspend fun readMinutes(): Int
     suspend fun saveMinutes(minutes: Int)
@@ -122,21 +131,21 @@ internal class SettingsActionHandler(
                 effects.dispatch(SettingsAction.Loaded(minutes))
             }
 
-            is SettingsAction.Edit -> if (state is SettingsState.Ready) {
+            is SettingsAction.Edit -> handleOnlyIf(state, SettingsState.Ready::class) { ready ->
                 effects.show(Alert.Duration(
                     title = action.title,
                     minutes = sessionMinutes,
-                    initialMinutes = state.minutes,
+                    initialMinutes = ready.minutes,
                     selected = SettingsAction::Save,
                 ))
             }
 
-            is SettingsAction.ShowIdeas -> if (state is SettingsState.Ready) {
-                val lines = ideas.ideasFor(state.minutes)
+            is SettingsAction.ShowIdeas -> handleOnlyIf(state, SettingsState.Ready::class) { ready ->
+                val lines = ideas.ideasFor(ready.minutes)
                 effects.show(Alert.Dialog(title = action.title, message = lines.joinToString("\n")))
             }
 
-            is SettingsAction.Reset -> if (state is SettingsState.Ready) {
+            is SettingsAction.Reset -> handleOnlyIf(state, SettingsState.Ready::class) {
                 effects.show(Alert.Dialog(
                     title = action.title,
                     message = action.message,
@@ -145,8 +154,9 @@ internal class SettingsActionHandler(
                 ))
             }
 
-            is SettingsAction.Save -> if (state is SettingsState.Ready && action.minutes in sessionMinutes) {
-                effects.withProgress { preferences.saveMinutes(action.minutes) } ?: return
+            is SettingsAction.Save -> handleOnlyIf(state, SettingsState.Ready::class) {
+                if (action.minutes !in sessionMinutes) return@handleOnlyIf
+                effects.withProgress { preferences.saveMinutes(action.minutes) } ?: return@handleOnlyIf
                 effects.dispatch(SettingsAction.Loaded(action.minutes))
                 effects.emit(SettingsEvent.SAVED)
             }
@@ -159,7 +169,7 @@ internal class SettingsActionHandler(
 
 ## Connect the processor to Compose
 
-The screen takes a ready-to-use processor. Here `injectMviProcessor()` is an app-local function. It obtains the processor from the screen's ViewModel, so recomposition and rotation reuse the same instance. The owner supplies `viewModelScope`, the initial `Loading` state, the reducer and the handler, then calls `start(SettingsAction.Load)` once. [Processor wiring in the sample](sample/src/main/kotlin/dev/mviarc/sample/SettingsViewModel.kt)
+The screen takes a ready-to-use processor. Here `injectMviProcessor()` is an app-local function. It obtains the processor from the screen's ViewModel, so recomposition and rotation reuse the same instance. The owner supplies `viewModelScope`, the initial `Loading` state, the reducer and the handler. `start(SettingsAction.Load)` accepts only the first call on that processor. The retry button calls `dispatch(SettingsAction.Load)` to request a fresh read. [Processor wiring in the sample](sample/src/main/kotlin/dev/mviarc/sample/SettingsViewModel.kt)
 
 **SettingsProcessor.kt**
 
@@ -205,9 +215,9 @@ private fun SettingsContent(state: SettingsState, dispatch: (SettingsAction) -> 
                     Text("Edit length")
                 }
                 TextButton(onClick = { dispatch(SettingsAction.ShowIdeas("Session ideas")) }) {
-                Text("Session ideas")
-            }
-            val reset = SettingsAction.Reset(
+                    Text("Session ideas")
+                }
+                val reset = SettingsAction.Reset(
                     title = "Reset session length?",
                     message = "Use $DEFAULT_MINUTES minutes?",
                     confirm = "Reset",
@@ -224,6 +234,8 @@ private fun SettingsContent(state: SettingsState, dispatch: (SettingsAction) -> 
 ```
 
 `ProcessorScreen` hosts the current alert and collects events while the view is started. The sample includes localized UI labels and tests for loading, saving, retrying and cancelling a reset. [Compose UI](sample/src/main/kotlin/dev/mviarc/sample/MainActivity.kt) · [Feature tests](sample/src/test/kotlin/dev/mviarc/sample/SettingsTest.kt)
+
+For repository flows, domain errors and tests that run without Compose, see [Working with action handlers](docs/action-handlers.md).
 
 ## Use ARC in your app
 

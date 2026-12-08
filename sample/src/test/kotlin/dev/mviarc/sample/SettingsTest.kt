@@ -127,6 +127,12 @@ class SettingsTest {
     }
 
     @Test
+    fun lateLoadFailurePreservesTheReadyState() {
+        val ready = SettingsState.Ready(45)
+        assertSame(ready, SettingsReducer.reduce(ready, SettingsAction.LoadFailed))
+    }
+
+    @Test
     fun failedLoadCanBeRetried() = runTest {
         val store = MemoryPreferences().apply { unavailable = true }
         val screen =

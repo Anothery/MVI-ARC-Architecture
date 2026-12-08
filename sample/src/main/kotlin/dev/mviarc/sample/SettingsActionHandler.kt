@@ -3,6 +3,7 @@ package dev.mviarc.sample
 import dev.mviarc.ActionHandler
 import dev.mviarc.Alert
 import dev.mviarc.Effects
+import dev.mviarc.handleOnlyIf
 import dev.mviarc.withProgress
 import kotlinx.coroutines.CancellationException
 
@@ -29,25 +30,25 @@ internal class SettingsActionHandler(
                 effects.dispatch(SettingsAction.Loaded(minutes))
             }
             is SettingsAction.Edit ->
-                if (state is SettingsState.Ready) {
+                handleOnlyIf(state, SettingsState.Ready::class) { ready ->
                     effects.show(
                         Alert.Duration(
                             action.title,
                             sessionMinutes,
-                            state.minutes,
+                            ready.minutes,
                             selected = SettingsAction::Save,
                         )
                     )
                 }
             is SettingsAction.ShowIdeas ->
-                if (state is SettingsState.Ready) {
-                    val lines = ideas.ideasFor(state.minutes)
+                handleOnlyIf(state, SettingsState.Ready::class) { ready ->
+                    val lines = ideas.ideasFor(ready.minutes)
                     effects.show(
                         Alert.Dialog(title = action.title, message = lines.joinToString("\n"))
                     )
                 }
             is SettingsAction.Reset ->
-                if (state is SettingsState.Ready) {
+                handleOnlyIf(state, SettingsState.Ready::class) {
                     effects.show(
                         Alert.Dialog(
                             title = action.title,
@@ -59,8 +60,9 @@ internal class SettingsActionHandler(
                     )
                 }
             is SettingsAction.Save ->
-                if (state is SettingsState.Ready && action.minutes in sessionMinutes) {
-                    effects.withProgress { preferences.saveMinutes(action.minutes) } ?: return
+                handleOnlyIf(state, SettingsState.Ready::class) {
+                    if (action.minutes !in sessionMinutes) return@handleOnlyIf
+                    effects.withProgress { preferences.saveMinutes(action.minutes) } ?: return@handleOnlyIf
                     effects.dispatch(SettingsAction.Loaded(action.minutes))
                     effects.emit(SettingsEvent.SAVED)
                 }
