@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Focus settings</string>
+    <string name="session_length">Session length</string>
+    <string name="reset_title">Reset session length?</string>
+    <plurals name="reset_message">
+        <item quantity="one">New sessions will last %d minute.</item>
+        <item quantity="other">New sessions will last %d minutes.</item>
+    </plurals>
+    <string name="reset">Reset</string>
+    <string name="retry">Try again</string>
+    <string name="could_not_load">Couldn’t read your settings.</string>
+    <string name="saved">Session length saved</string>
+    <string name="edit">Edit length</string>
+    <plurals name="minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+</resources>
